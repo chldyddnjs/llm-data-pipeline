@@ -1,0 +1,33 @@
+storage:
+  base_dir: "./data"
+
+datatrove:
+  num_workers: 2          # Colab 기본 RAM/CPU 환경 권장값
+  languages: ["ko", "en"]
+  language_threshold: 0.55
+  min_doc_words: 5
+  max_doc_words: 8000
+  enable_exact_dedup: true
+
+datasets:
+  - name: alpaca_sample_sft
+    target: sft
+    repo_id: "tatsu-lab/alpaca"
+    split: "train[:2000]"
+    adapter: "alpaca"
+    enabled: true
+
+  - name: ultra_feedback_dpo
+    target: dpo
+    repo_id: "HuggingFaceH4/ultrafeedback_binarized"
+    split: "train_prefs[:2000]"
+    adapter: "ultrafeedback_dpo"
+    enabled: false
+
+  - name: gsm8k_grpo
+    target: grpo
+    repo_id: "openai/gsm8k"
+    subset: "main"
+    split: "train[:2000]"
+    adapter: "gsm8k_grpo"
+    enabled: true
