@@ -31,6 +31,8 @@ def run_datatrove_cleaning(bronze_dir: Path, silver_dir: Path, log_dir: Path, cf
     log_dir.mkdir(parents=True, exist_ok=True)
 
     enable_dedup = bool(cfg.get("enable_exact_dedup", True))
+    enable_gopher_filter = bool(cfg.get("enable_gopher_filter", False))
+
     num_workers = 1 if enable_dedup else int(cfg.get("num_workers", 2))
 
     pipeline = [
@@ -46,6 +48,13 @@ def run_datatrove_cleaning(bronze_dir: Path, silver_dir: Path, log_dir: Path, cf
     ]
     if enable_dedup:
         pipeline.append(ExactHashDedup())
+    
+    if enable_gopher_filter:
+        pipeline.append(GopherQualityFilter(
+            min_doc_words=int(cfg.get("min_doc_words", 5)),
+            max_doc_words=int(cfg.get("max_doc_words", 8000)),
+        ))
+    
     pipeline.append(ParquetWriter(str(silver_dir), output_filename="${rank}.parquet"))
 
     LocalPipelineExecutor(pipeline=pipeline, tasks=num_workers, logging_dir=str(log_dir)).run()

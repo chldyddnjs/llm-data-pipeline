@@ -39,6 +39,7 @@ datatrove:
   min_doc_words: 5
   max_doc_words: 8000
   enable_exact_dedup: true
+  enable_gopher_filter: false
 
 datasets:
   - name: kor_qasc_sft

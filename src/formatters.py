@@ -14,14 +14,14 @@ def _flatten_metadata(row: Dict[str, Any]) -> Dict[str, Any]:
 
 def build_gold_parquet(silver_dir: Path, target: str, gold_file: Path) -> Dict[str, Any]:
     
+    gold_file.parent.mkdir(parents=True, exist_ok=True)
+    ds = load_dataset("parquet", data_dir=str(silver_dir), split="train")
+    records = []
+
     for raw in ds:
         row = _flatten_metadata(raw)
         if row.get("is_valid") is False:
             continue
-
-    gold_file.parent.mkdir(parents=True, exist_ok=True)
-    ds = load_dataset("parquet", data_dir=str(silver_dir), split="train")
-    records = []
 
     for raw in ds:
         row = _flatten_metadata(raw)
