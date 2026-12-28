@@ -40,11 +40,7 @@ def run_datatrove_cleaning(bronze_dir: Path, silver_dir: Path, log_dir: Path, cf
         LanguageFilter(
             languages=cfg.get("languages", ["ko", "en"]),
             language_threshold=float(cfg.get("language_threshold", 0.55)),
-        ),
-        GopherQualityFilter(
-            min_doc_words=int(cfg.get("min_doc_words", 5)),
-            max_doc_words=int(cfg.get("max_doc_words", 8000)),
-        ),
+        )
     ]
     if enable_dedup:
         pipeline.append(ExactHashDedup())
