@@ -15,7 +15,7 @@ datasets:
     repo_id: "tatsu-lab/alpaca"
     split: "train[:2000]"
     adapter: "alpaca"
-    enabled: true
+    enabled: false
 
   - name: ultra_feedback_dpo
     target: dpo
