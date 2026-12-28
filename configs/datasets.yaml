@@ -31,3 +31,19 @@ datasets:
     split: "train[:2000]"
     adapter: "gsm8k_grpo"
     enabled: true
+
+datatrove:
+  num_workers: 2
+  languages: ["ko", "en"]
+  language_threshold: 0.45
+  min_doc_words: 5
+  max_doc_words: 8000
+  enable_exact_dedup: true
+
+datasets:
+  - name: kor_qasc_sft
+    target: sft
+    repo_id: "KETI-NLP/kor_qasc"
+    split: "train"
+    adapter: "kor_qasc_sft"
+    enabled: true

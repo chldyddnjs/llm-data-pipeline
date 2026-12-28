@@ -52,3 +52,70 @@ def get_adapter(name: str):
     if name not in ADAPTERS:
         raise ValueError(f"Unknown adapter '{name}'. Available: {', '.join(sorted(ADAPTERS))}")
     return ADAPTERS[name]
+
+import re
+
+
+def _norm_choice(text: str) -> str:
+    """중복 보기 검출용 정규화 (공백·구두점·대소문자 무시)."""
+    return re.sub(r"[\s.,!?·'\"()]+", "", text).lower()
+
+
+def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    question = (ex.get("question") or "").strip()
+    choices = ex.get("choices") or {}
+    labels = [str(l).strip().upper() for l in (choices.get("label") or [])]
+    texts = [str(t).strip() for t in (choices.get("text") or [])]
+    answer_key = str(ex.get("answerKey") or "").strip().upper()
+
+    # 기본 유효성 검사: 질문/보기/정답키 누락, 길이 불일치, 중복 보기(예: 기후/기후, H20/h2o) 제거
+    has_valid_choices = (
+        len(labels) >= 2
+        and len(labels) == len(texts)
+        and all(bool(t) for t in texts)
+        and len({_norm_choice(t) for t in texts}) == len(texts)
+    )
+    if not question or not has_valid_choices or answer_key not in labels:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    answer_idx = labels.index(answer_key)
+    answer_text = texts[answer_idx]
+
+    option_lines = [f"({label}) {text}" for label, text in zip(labels, texts)]
+    user_prompt = f"{question}\n\n" + "\n".join(option_lines)
+
+    # fact1 / fact2 / combinedfact 중 비어 있지 않고 중복되지 않은 근거만 사용
+    raw_facts = [
+        (ex.get("fact1") or "").strip(),
+        (ex.get("fact2") or "").strip(),
+        (ex.get("combinedfact") or "").strip(),
+    ]
+    seen_facts = set()
+    facts = []
+    for f in raw_facts:
+        key = _norm_choice(f)
+        if f and key not in seen_facts:
+            seen_facts.add(key)
+            facts.append(f)
+
+    if facts:
+        assistant = "근거:\n" + "\n".join(f"- {f}" for f in facts) + f"\n\n정답: ({answer_key}) {answer_text}"
+    else:
+        assistant = f"정답: ({answer_key}) {answer_text}"
+
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 선택지 중 가장 알맞은 정답을 근거와 함께 고르세요.",
+        },
+        {"role": "user", "content": user_prompt},
+        {"role": "assistant", "content": assistant},
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
