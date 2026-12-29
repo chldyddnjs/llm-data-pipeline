@@ -3,6 +3,8 @@ import argparse
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import yaml
+import hashlib
+import json
 from datasets import load_dataset
 from prefect import flow, get_run_logger, task
 
@@ -48,9 +50,15 @@ def run_pipeline(config_path: str, run_id: str, targets: Optional[List[str]] = N
         if allowed and target not in allowed:
             continue
         name = ds_cfg["name"]
+        
+        dt_cfg = cfg.get("datatrove", {})
+        dt_hash = hashlib.sha256(
+            json.dumps(dt_cfg, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:8]
+
         bronze_dir = base_dir / "bronze" / run_id / name
-        silver_dir = base_dir / "silver" / run_id / name
-        log_dir = base_dir / "logs" / run_id / name
+        silver_dir = base_dir / "silver" / run_id / f"{name}_{dt_hash}"
+        log_dir = base_dir / "logs" / run_id / f"{name}_{dt_hash}"
         gold_file = base_dir / "gold" / target / f"{run_id}_{name}.parquet"
 
         collect_and_normalize(ds_cfg, bronze_dir)

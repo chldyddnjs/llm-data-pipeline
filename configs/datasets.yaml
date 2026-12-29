@@ -2,13 +2,27 @@ storage:
   base_dir: "./data"
 
 datatrove:
+  datatrove:
   num_workers: 2
   languages: ["ko", "en"]
   language_threshold: 0.45
-  min_doc_words: 5
-  max_doc_words: 8000
-  enable_exact_dedup: true
   enable_gopher_filter: false
+
+  # 한국어 휴리스틱 품질 필터
+  enable_korean_filter: true
+  min_chars: 20
+  max_chars: 8000
+  min_hangul_ratio: 0.25       # 한글 비율 하한 (영문·기호 도배 행 제거)
+  max_symbol_ratio: 0.35       # 특수문자·괄호 비율 상한
+  save_dropped_samples: true   # 탈락 행을 별도 파일로 저장해 오탐 검수
+
+  # 토큰 수 측정 및 OOM 방지용 길이 필터
+  enable_tokens_counter: true
+  tokenizer_name: "gemma4_e4b"       # 실전에서는 학습 대상 모델 토크나이저로 교체 권장
+  max_seq_length: 4096         # T4 16GB에서 gemma4_12b 4-bit 기준 안전 상한
+  enable_doc_stats: false      # true로 켜면 통계 파일 추가 생성
+
+  enable_exact_dedup: true
 
 datasets:
   - name: kor_qasc_sft

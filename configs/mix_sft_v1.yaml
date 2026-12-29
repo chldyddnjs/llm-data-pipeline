@@ -1,0 +1,15 @@
+target: sft
+run_id: "20261228"
+output_name: "mix_sft_v1"
+seed: 42
+keep_source: true  # 어떤 데이터셋에서 온 샘플인지 source 컬럼으로 추적
+
+sources:
+  - name: kor_qasc_sft
+    max_samples: 1200
+
+  - name: klue_nli_sft
+    max_samples: 3000
+
+  - name: klue_mrc_sft
+    max_samples: 3000
