@@ -119,3 +119,78 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
 
 
 ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
+
+KLUE_NLI_LABELS = {
+    0: "함의 (전제가 참이면 가설도 참입니다.)",
+    1: "중립 (전제만으로 가설의 참·거짓을 단정할 수 없습니다.)",
+    2: "모순 (전제가 참이면 가설은 거짓입니다.)",
+}
+
+
+def adapt_klue_nli_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    premise = (ex.get("premise") or "").strip()
+    hypothesis = (ex.get("hypothesis") or "").strip()
+    label = ex.get("label")
+
+    if not premise or not hypothesis or label not in KLUE_NLI_LABELS:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 전제와 가설의 논리적 관계를 함의, 중립, 모순 중 하나로 판별하세요.",
+        },
+        {
+            "role": "user",
+            "content": f"전제: {premise}\n가설: {hypothesis}\n\n두 문장의 관계는 무엇입니까?",
+        },
+        {
+            "role": "assistant",
+            "content": KLUE_NLI_LABELS[label],
+        },
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+def adapt_klue_mrc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    context = (ex.get("context") or "").strip()
+    question = (ex.get("question") or "").strip()
+    is_impossible = bool(ex.get("is_impossible", False))
+    answers = ex.get("answers") or {}
+    answer_texts = [str(t).strip() for t in (answers.get("text") or []) if str(t).strip()]
+
+    if not context or not question:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    if is_impossible or not answer_texts:
+        assistant = "제시된 지문만으로는 해당 질문의 답을 알 수 없습니다."
+    else:
+        assistant = f"정답: {answer_texts[0]}"
+
+    messages = [
+        {
+            "role": "system",
+            "content": "반드시 제시된 지문 안의 정보만 근거로 질문에 간결하게 답하세요.",
+        },
+        {
+            "role": "user",
+            "content": f"지문:\n{context}\n\n질문: {question}",
+        },
+        {
+            "role": "assistant",
+            "content": assistant,
+        },
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+ADAPTERS["klue_nli_sft"] = adapt_klue_nli_sft
+ADAPTERS["klue_mrc_sft"] = adapt_klue_mrc_sft
