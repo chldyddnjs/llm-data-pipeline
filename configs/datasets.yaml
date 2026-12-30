@@ -11,15 +11,15 @@ datatrove:
   enable_korean_filter: true
   min_chars: 20
   max_chars: 8000
-  min_hangul_ratio: 0.25       # 한글 비율 하한 (영문·기호 도배 행 제거)
-  max_symbol_ratio: 0.35       # 특수문자·괄호 비율 상한
-  save_dropped_samples: true   # 탈락 행을 별도 파일로 저장해 오탐 검수
+  min_hangul_ratio: 0.25
+  max_symbol_ratio: 0.35
+  save_dropped_samples: true   # 탈락 행을 별도 폴더(<silver>_dropped)에 저장. 오탐을 눈으로 확인할 것
 
-  # 토큰 수 측정 및 OOM 방지용 길이 필터
+  # 토큰 길이 필터: 학습 스크립트의 --max-len 과 같은 값으로 맞출 것
   enable_tokens_counter: true
-  tokenizer_name: "google/gemma-4-E4B-it"       # 실전에서는 학습 대상 모델 토크나이저로 교체 권장
-  max_seq_length: 2048         # T4 16GB에서 gemma4_12b 4-bit 기준 안전 상한
-  enable_doc_stats: false      # true로 켜면 통계 파일 추가 생성
+  tokenizer_name: "google/gemma-4-E4B-it"   # 12B로 옮길 때는 해당 모델의 토크나이저로 바꾸고 어휘가 같은지 확인
+  max_seq_length: 1024         # 이전 2048은 T4에서 학습 불가능한 길이였음(1024토큰 샘플에서 이미 OOM 경고)
+  enable_doc_stats: false
 
   enable_exact_dedup: true
 
@@ -31,11 +31,14 @@ datasets:
     adapter: "kor_qasc_sft"
     enabled: true
 
+  # split을 "train[:3000]"으로 자르면 앞쪽 행만 쓰게 된다(MRC는 같은 지문이 연속). 전체를 불러온 뒤 시드 고정 무작위 추출.
   - name: klue_nli_sft
     target: sft
     repo_id: "klue/klue"
     subset: "nli"
-    split: "train[:3000]"
+    split: "train"
+    sample_n: 3000
+    sample_seed: 42
     adapter: "klue_nli_sft"
     enabled: true
 
@@ -43,7 +46,8 @@ datasets:
     target: sft
     repo_id: "klue/klue"
     subset: "mrc"
-    split: "train[:3000]"
+    split: "train"
+    sample_n: 3000
+    sample_seed: 42
     adapter: "klue_mrc_sft"
     enabled: true
-
