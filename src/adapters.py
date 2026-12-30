@@ -1,3 +1,196 @@
+from __future__ import annotations
+from typing import Any, Callable, Dict
+
+def _extract_text_from_messages(messages: list[dict[str, Any]]) -> str:
+    return "\n".join(
+        f"{m.get('role', '')}: {str(m.get('content', '')).strip()}"
+        for m in messages
+        if str(m.get("content", "")).strip()
+    )
+
+def adapt_alpaca(ex: Dict[str, Any]) -> Dict[str, Any]:
+    inst = (ex.get("instruction") or "").strip()
+    inp = (ex.get("input") or "").strip()
+    out = (ex.get("output") or "").strip()
+    messages = [
+        {"role": "user", "content": f"{inst}\n\n{inp}" if inp else inst},
+        {"role": "assistant", "content": out},
+    ]
+    return {"text": _extract_text_from_messages(messages), "messages": messages}
+
+def adapt_ultrafeedback_dpo(ex: Dict[str, Any]) -> Dict[str, Any]:
+    prompt = str(ex.get("prompt") or "").strip()
+    chosen = ex.get("chosen") or ""
+    rejected = ex.get("rejected") or ""
+    chosen_text = chosen[-1].get("content", "") if isinstance(chosen, list) and chosen else str(chosen)
+    rejected_text = rejected[-1].get("content", "") if isinstance(rejected, list) and rejected else str(rejected)
+    return {
+        "text": f"{prompt}\n{chosen_text}\n{rejected_text}".strip(),
+        "prompt": prompt,
+        "chosen": chosen_text.strip(),
+        "rejected": rejected_text.strip(),
+    }
+
+def adapt_gsm8k_grpo(ex: Dict[str, Any]) -> Dict[str, Any]:
+    question = (ex.get("question") or "").strip()
+    raw_answer = (ex.get("answer") or "").strip()
+    gt = raw_answer.split("####")[-1].strip() if "####" in raw_answer else raw_answer
+    return {
+        "text": question,
+        "prompt": question,
+        "ground_truth": gt,
+        "verifier_type": "numeric_exact",
+    }
+
+ADAPTERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
+    "alpaca": adapt_alpaca,
+    "ultrafeedback_dpo": adapt_ultrafeedback_dpo,
+    "gsm8k_grpo": adapt_gsm8k_grpo,
+}
+
+def get_adapter(name: str):
+    if name not in ADAPTERS:
+        raise ValueError(f"Unknown adapter '{name}'. Available: {', '.join(sorted(ADAPTERS))}")
+    return ADAPTERS[name]
+
+import re
+
+
+def _norm_choice(text: str) -> str:
+    """중복 보기 검출용 정규화 (공백·구두점·대소문자 무시)."""
+    return re.sub(r"[\s.,!?·'\"()]+", "", text).lower()
+
+
+def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    question = (ex.get("question") or "").strip()
+    choices = ex.get("choices") or {}
+    labels = [str(l).strip().upper() for l in (choices.get("label") or [])]
+    texts = [str(t).strip() for t in (choices.get("text") or [])]
+    answer_key = str(ex.get("answerKey") or "").strip().upper()
+
+    # 기본 유효성 검사: 질문/보기/정답키 누락, 길이 불일치, 중복 보기(예: 기후/기후, H20/h2o) 제거
+    has_valid_choices = (
+        len(labels) >= 2
+        and len(labels) == len(texts)
+        and all(bool(t) for t in texts)
+        and len({_norm_choice(t) for t in texts}) == len(texts)
+    )
+    if not question or not has_valid_choices or answer_key not in labels:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    answer_idx = labels.index(answer_key)
+    answer_text = texts[answer_idx]
+
+    option_lines = [f"({label}) {text}" for label, text in zip(labels, texts)]
+    user_prompt = f"{question}\n\n" + "\n".join(option_lines)
+
+    # fact1 / fact2 / combinedfact 중 비어 있지 않고 중복되지 않은 근거만 사용
+    raw_facts = [
+        (ex.get("fact1") or "").strip(),
+        (ex.get("fact2") or "").strip(),
+        (ex.get("combinedfact") or "").strip(),
+    ]
+    seen_facts = set()
+    facts = []
+    for f in raw_facts:
+        key = _norm_choice(f)
+        if f and key not in seen_facts:
+            seen_facts.add(key)
+            facts.append(f)
+
+    if facts:
+        assistant = "근거:\n" + "\n".join(f"- {f}" for f in facts) + f"\n\n정답: ({answer_key}) {answer_text}"
+    else:
+        assistant = f"정답: ({answer_key}) {answer_text}"
+
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 선택지 중 가장 알맞은 정답을 근거와 함께 고르세요.",
+        },
+        {"role": "user", "content": user_prompt},
+        {"role": "assistant", "content": assistant},
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
+
+KLUE_NLI_LABELS = {
+    0: "함의 (전제가 참이면 가설도 참입니다.)",
+    1: "중립 (전제만으로 가설의 참·거짓을 단정할 수 없습니다.)",
+    2: "모순 (전제가 참이면 가설은 거짓입니다.)",
+}
+
+
+def adapt_klue_nli_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    premise = (ex.get("premise") or "").strip()
+    hypothesis = (ex.get("hypothesis") or "").strip()
+    label = ex.get("label")
+
+    if not premise or not hypothesis or label not in KLUE_NLI_LABELS:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 전제와 가설의 논리적 관계를 함의, 중립, 모순 중 하나로 판별하세요.",
+        },
+        {
+            "role": "user",
+            "content": f"전제: {premise}\n가설: {hypothesis}\n\n두 문장의 관계는 무엇입니까?",
+        },
+        {
+            "role": "assistant",
+            "content": KLUE_NLI_LABELS[label],
+        },
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+def adapt_klue_mrc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    context = (ex.get("context") or "").strip()
+    question = (ex.get("question") or "").strip()
+    is_impossible = bool(ex.get("is_impossible", False))
+    answers = ex.get("answers") or {}
+    answer_texts = [str(t).strip() for t in (answers.get("text") or []) if str(t).strip()]
+
+    if not context or not question:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    if is_impossible or not answer_texts:
+        assistant = "제시된 지문만으로는 해당 질문의 답을 알 수 없습니다."
+    else:
+        assistant = f"정답: {answer_texts[0]}"
+
+    messages = [
+        {
+            "role": "system",
+            "content": "반드시 제시된 지문 안의 정보만 근거로 질문에 간결하게 답하세요.",
+        },
+        {
+            "role": "user",
+            "content": f"지문:\n{context}\n\n질문: {question}",
+        },
+        {
+            "role": "assistant",
+            "content": assistant,
+        },
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
 def adapt_alpaca_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     inst = (ex.get("instruction") or "").strip()
     inp = (ex.get("input") or "").strip()
@@ -42,3 +235,6 @@ def adapt_numina_ko_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
 
 ADAPTERS["alpaca_sft"] = adapt_alpaca_sft
 ADAPTERS["numina_ko_sft"] = adapt_numina_ko_sft
+ADAPTERS["klue_nli_sft"] = adapt_klue_nli_sft
+ADAPTERS["klue_mrc_sft"] = adapt_klue_mrc_sft
+
