@@ -51,3 +51,30 @@ datasets:
     sample_seed: 42
     adapter: "klue_mrc_sft"
     enabled: true
+  
+  - name: numina_math_cot_ko_sft
+    target: sft
+    repo_id: "ChuGyouk/AI-MO-NuminaMath-CoT-Ko"
+    split: "train"
+    sample_n: 5000
+    sample_seed: 42
+    adapter: "numina_ko_sft"
+    enabled: true
+
+  - name: kullm_v2_sft
+    target: sft
+    repo_id: "nlpai-lab/kullm-v2"
+    split: "train"
+    sample_n: 3000
+    sample_seed: 42
+    adapter: "alpaca_sft"
+    enabled: true
+
+  - name: koalpaca_v11a_sft
+    target: sft
+    repo_id: "beomi/KoAlpaca-v1.1a"
+    split: "train"
+    sample_n: 2000
+    sample_seed: 42
+    adapter: "alpaca_sft"
+    enabled: true

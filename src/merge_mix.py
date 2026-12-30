@@ -8,6 +8,15 @@ import yaml
 from datasets import Dataset, concatenate_datasets, load_dataset
 
 
+def _has_assistant_substring(row: Dict[str, Any], target: str, needle: str) -> bool:
+    if target == "sft":
+        msgs = row.get("messages") or []
+        return any(
+            m.get("role") == "assistant" and needle in str(m.get("content", ""))
+            for m in msgs
+        )
+    return needle in str(row.get("text", ""))
+
 def _is_valid_row(row: Dict[str, Any], target: str) -> bool:
     if target == "sft":
         msgs = row.get("messages")
@@ -57,7 +66,32 @@ def merge_datasets(config_path: str, base_dir_override: str | None = None) -> Pa
         valid_total = len(ds)
 
         max_samples = src.get("max_samples")
-        if max_samples is not None and valid_total > int(max_samples):
+        cap_contains = src.get("cap_contains")
+        cap_ratio = src.get("cap_ratio")
+
+        if cap_contains and cap_ratio is not None and valid_total > 0:
+            ds_cap = ds.filter(lambda row: _has_assistant_substring(row, target, str(cap_contains)))
+            ds_rest = ds.filter(lambda row: not _has_assistant_substring(row, target, str(cap_contains)))
+            ratio = float(cap_ratio)
+
+            if max_samples is not None:
+                budget = int(max_samples)
+                max_cap = int(budget * ratio)
+                take_cap = min(len(ds_cap), max_cap)
+                take_rest = min(len(ds_rest), budget - take_cap)
+            else:
+                take_rest = len(ds_rest)
+                max_cap = int(take_rest * ratio / (1.0 - ratio)) if ratio < 1.0 else len(ds_cap)
+                take_cap = min(len(ds_cap), max_cap)
+
+            parts = []
+            if take_rest > 0:
+                parts.append(ds_rest.shuffle(seed=seed).select(range(take_rest)))
+            if take_cap > 0:
+                parts.append(ds_cap.shuffle(seed=seed).select(range(take_cap)))
+            ds = concatenate_datasets(parts).shuffle(seed=seed) if parts else ds.select([])
+            print(f"    (cap '{cap_contains}' <= {ratio*100:.0f}%: {take_cap}/{len(ds)} kept)")
+        elif max_samples is not None and valid_total > int(max_samples):
             ds = ds.shuffle(seed=seed).select(range(int(max_samples)))
 
         # 불필요한 여분 컬럼을 정리해 concat 시 스키마 충돌 방지

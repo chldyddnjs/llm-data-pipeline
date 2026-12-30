@@ -1,0 +1,15 @@
+output: /content/drive/MyDrive/llm_data/gold/sft/mix_sft_v2.parquet
+seed: 42
+sources:
+  - name: numina_math_cot_ko_sft
+    n: 1800
+  - name: kullm_v2_sft
+    n: 1200
+  - name: koalpaca_v11a_sft
+    n: 500
+  - name: klue_mrc_sft
+    n: 800
+  - name: klue_nli_sft
+    n: 500
+  - name: kor_qasc_sft
+    n: 200
