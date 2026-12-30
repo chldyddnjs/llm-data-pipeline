@@ -1,15 +1,22 @@
-output: /content/drive/MyDrive/llm_data/gold/sft/mix_sft_v2.parquet
+target: sft
+run_id: "exp2"            # 파이프라인 실행 시 쓴 run_id와 동일하게 맞추세요
+output_name: "mix_sft_v2"
 seed: 42
+keep_source: true
+base_dir: "/content/drive/MyDrive/llm_data"
+
 sources:
   - name: numina_math_cot_ko_sft
-    n: 1800
+    max_samples: 1800
   - name: kullm_v2_sft
-    n: 1200
+    max_samples: 1200
   - name: koalpaca_v11a_sft
-    n: 500
+    max_samples: 500
   - name: klue_mrc_sft
-    n: 800
+    max_samples: 800
+    cap_contains: "알 수 없습니다"
+    cap_ratio: 0.10
   - name: klue_nli_sft
-    n: 500
+    max_samples: 500
   - name: kor_qasc_sft
-    n: 200
+    max_samples: 200
