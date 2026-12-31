@@ -9,6 +9,17 @@ def _extract_text_from_messages(messages: list[dict[str, Any]]) -> str:
         if str(m.get("content", "")).strip()
     )
 
+def _invalid_sft() -> Dict[str, Any]:
+    return {"text": "", "messages": [], "is_valid": False}
+
+def _wrap_sft(messages: list[dict[str, Any]] | None) -> Dict[str, Any]:
+    if not messages:
+        return _invalid_sft()
+    text = _extract_text_from_messages(messages)
+    if not text:
+        return _invalid_sft()
+    return {"text": text, "messages": messages, "is_valid": True}
+
 def adapt_alpaca(ex: Dict[str, Any]) -> Dict[str, Any]:
     inst = (ex.get("instruction") or "").strip()
     inp = (ex.get("input") or "").strip()
@@ -66,7 +77,6 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     texts = [str(t).strip() for t in (choices.get("text") or [])]
     answer_key = str(ex.get("answerKey") or "").strip().upper()
 
-    # 기본 유효성 검사: 질문/보기/정답키 누락, 길이 불일치, 중복 보기(예: 기후/기후, H20/h2o) 제거
     has_valid_choices = (
         len(labels) >= 2
         and len(labels) == len(texts)
@@ -74,7 +84,7 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         and len({_norm_choice(t) for t in texts}) == len(texts)
     )
     if not question or not has_valid_choices or answer_key not in labels:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     answer_idx = labels.index(answer_key)
     answer_text = texts[answer_idx]
@@ -82,7 +92,6 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     option_lines = [f"({label}) {text}" for label, text in zip(labels, texts)]
     user_prompt = f"{question}\n\n" + "\n".join(option_lines)
 
-    # fact1 / fact2 / combinedfact 중 비어 있지 않고 중복되지 않은 근거만 사용
     raw_facts = [
         (ex.get("fact1") or "").strip(),
         (ex.get("fact2") or "").strip(),
@@ -109,11 +118,7 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         {"role": "user", "content": user_prompt},
         {"role": "assistant", "content": assistant},
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 KLUE_NLI_LABELS = {
     0: "함의 (전제가 참이면 가설도 참입니다.)",
@@ -128,7 +133,7 @@ def adapt_klue_nli_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     label = ex.get("label")
 
     if not premise or not hypothesis or label not in KLUE_NLI_LABELS:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     messages = [
         {
@@ -144,11 +149,7 @@ def adapt_klue_nli_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
             "content": KLUE_NLI_LABELS[label],
         },
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 
 def adapt_klue_mrc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
@@ -159,7 +160,7 @@ def adapt_klue_mrc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     answer_texts = [str(t).strip() for t in (answers.get("text") or []) if str(t).strip()]
 
     if not context or not question:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     if is_impossible or not answer_texts:
         assistant = "제시된 지문만으로는 해당 질문의 답을 알 수 없습니다."
@@ -180,11 +181,7 @@ def adapt_klue_mrc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
             "content": assistant,
         },
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 def adapt_alpaca_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     inst = (ex.get("instruction") or "").strip()
@@ -192,18 +189,14 @@ def adapt_alpaca_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     out = (ex.get("output") or "").strip()
 
     if not inst or not out:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     user_content = f"{inst}\n\n{inp}" if inp else inst
     messages = [
         {"role": "user", "content": user_content},
         {"role": "assistant", "content": out},
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 
 def adapt_numina_ko_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
@@ -211,7 +204,7 @@ def adapt_numina_ko_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     solution = (ex.get("solution_ko") or "").strip()
 
     if len(problem) < 10 or len(solution) < 30:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     messages = [
         {
@@ -221,11 +214,7 @@ def adapt_numina_ko_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         {"role": "user", "content": problem},
         {"role": "assistant", "content": solution},
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 _KMMLU_NUM_TO_LETTER = {"1": "A", "2": "B", "3": "C", "4": "D"}
 
@@ -237,7 +226,7 @@ def adapt_kmmlu_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     ans = _KMMLU_NUM_TO_LETTER.get(raw_ans, raw_ans)
 
     if not q or any(not v for v in opts.values()) or ans not in opts:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     option_lines = "\n".join(f"({k}) {v}" for k, v in opts.items())
     messages = [
@@ -248,11 +237,7 @@ def adapt_kmmlu_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         {"role": "user", "content": f"{q}\n\n{option_lines}"},
         {"role": "assistant", "content": f"정답: ({ans}) {opts[ans]}"},
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 
 def _strip_html(text: str) -> str:
@@ -271,7 +256,7 @@ def adapt_korquad2_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         ans_text = _strip_html(str(raw_ans))
 
     if not ctx or not q or not ans_text:
-        return {"text": "", "messages": [], "is_valid": False}
+        return _invalid_sft()
 
     messages = [
         {
@@ -281,11 +266,7 @@ def adapt_korquad2_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         {"role": "user", "content": f"문서:\n{ctx}\n\n질문: {q}"},
         {"role": "assistant", "content": f"정답: {ans_text}"},
     ]
-    return {
-        "text": _extract_text_from_messages(messages),
-        "messages": messages,
-        "is_valid": True,
-    }
+    return _wrap_sft(messages)
 
 
 _THINK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
@@ -319,82 +300,81 @@ def _to_messages(msgs, strip_think: bool = False):
         return None
     return out
 
-def adapt_kormedmcqa_sft(row: dict):
+def adapt_kormedmcqa_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     idx_map = {"1": "A", "2": "B", "3": "C", "4": "D", "5": "E",
                "A": "A", "B": "B", "C": "C", "D": "D", "E": "E"}
     q = _clean_text(row.get("question"))
-    ans = idx_map.get(_clean_text(row.get("answer")))
+    ans = idx_map.get(_clean_text(row.get("answer")).upper())
     if not q or not ans:
-        return None
-    opts = []
+        return _invalid_sft()
+    opts = {}
     for k in ("A", "B", "C", "D", "E"):
         v = _clean_text(row.get(k))
         if v:
-            opts.append(f"{k}. {v}")
-    if len(opts) < 2:
-        return None
-    user = f"{q}\n\n" + "\n".join(opts) + "\n\n가장 적절한 선택지 알파벳 하나만(또는 풀이 후) 답하세요."
+            opts[k] = v
+    if len(opts) < 2 or ans not in opts:
+        return _invalid_sft()
+    option_lines = "\n".join(f"({k}) {v}" for k, v in opts.items())
     cot = _clean_text(row.get("cot"))
-    assistant = f"{cot}\n\n정답: {ans}" if cot else f"정답: {ans}"
-    return {"messages": [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]}
+    assistant = f"{cot}\n\n정답: ({ans}) {opts[ans]}" if cot else f"정답: ({ans}) {opts[ans]}"
+    messages = [
+        {"role": "system", "content": "주어진 선택지 중 가장 알맞은 정답 하나를 고르세요."},
+        {"role": "user", "content": f"{q}\n\n{option_lines}"},
+        {"role": "assistant", "content": assistant},
+    ]
+    return _wrap_sft(messages)
 
-def adapt_skunkworks_ko_sft(row: dict):
+def adapt_skunkworks_ko_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     q = re.sub(r"\s*없음\s*$", "", _clean_text(row.get("instruction"))).strip()
     out = _clean_text(row.get("output"))
     reasoning = _clean_text(row.get("reasoning"))
-    if not q:
-        return None
     ans = out if out else reasoning
-    if not ans:
-        return None
-    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": ans}]}
+    if not q or not ans:
+        return _invalid_sft()
+    return _wrap_sft([{"role": "user", "content": q}, {"role": "assistant", "content": ans}])
 
-def adapt_glaive_reflection_ko_sft(row: dict):
+def adapt_glaive_reflection_ko_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     q = _clean_text(row.get("prompt"))
     r = _KO_TAG_RE.sub("", _clean_text(row.get("response"))).strip()
     if not q or not r:
-        return None
-    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": r}]}
+        return _invalid_sft()
+    return _wrap_sft([{"role": "user", "content": q}, {"role": "assistant", "content": r}])
 
-def adapt_no_robots_ko_sft(row: dict):
-    msgs = _to_messages(row.get("messages_ko"))
-    return {"messages": msgs} if msgs else None
+def adapt_no_robots_ko_sft(row: Dict[str, Any]) -> Dict[str, Any]:
+    return _wrap_sft(_to_messages(row.get("messages_ko")))
 
-def adapt_magpie_ko_sft(row: dict):
-    msgs = _to_messages(row.get("conversations"))
-    return {"messages": msgs} if msgs else None
+def adapt_magpie_ko_sft(row: Dict[str, Any]) -> Dict[str, Any]:
+    return _wrap_sft(_to_messages(row.get("conversations")))
 
-def adapt_ko_limo_sft(row: dict):
+def adapt_ko_limo_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     q = _clean_text(row.get("question"))
     sol = _clean_text(row.get("solution"))
     ans = _clean_text(row.get("answer"))
     if not q or not sol:
-        return None
+        return _invalid_sft()
     if ans and ans not in sol[-60:]:
         sol = f"{sol}\n\n정답: {ans}"
-    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": sol}]}
+    return _wrap_sft([{"role": "user", "content": q}, {"role": "assistant", "content": sol}])
 
-def adapt_rosetta_if_sft(row: dict):
-    msgs = _to_messages(row.get("messages"), strip_think=True)
-    return {"messages": msgs} if msgs else None
+def adapt_rosetta_if_sft(row: Dict[str, Any]) -> Dict[str, Any]:
+    return _wrap_sft(_to_messages(row.get("messages"), strip_think=True))
 
-def adapt_rosetta_math_nothink_sft(row: dict):
+def adapt_rosetta_math_nothink_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     # train_qlora.py가 enable_thinking=False이므로 <think> 블록 제거
-    msgs = _to_messages(row.get("messages"), strip_think=True)
-    return {"messages": msgs} if msgs else None
+    return _wrap_sft(_to_messages(row.get("messages"), strip_think=True))
 
-def adapt_kopen_hermes_sft(row: dict):
+def adapt_kopen_hermes_sft(row: Dict[str, Any]) -> Dict[str, Any]:
     sys_msg = _clean_text(row.get("input"))
     q = _clean_text(row.get("instruction"))
     a = _clean_text(row.get("output"))
     if not q or not a:
-        return None
+        return _invalid_sft()
     msgs = []
     if sys_msg:
         msgs.append({"role": "system", "content": sys_msg})
     msgs.append({"role": "user", "content": q})
     msgs.append({"role": "assistant", "content": a})
-    return {"messages": msgs}
+    return _wrap_sft(msgs)
 
 ADAPTERS.update({
     "kormedmcqa_sft": adapt_kormedmcqa_sft,
@@ -412,6 +392,5 @@ ADAPTERS.update({
     "numina_ko_sft": adapt_numina_ko_sft,
     "klue_nli_sft": adapt_klue_nli_sft,
     "klue_mrc_sft": adapt_klue_mrc_sft,
-    "kor_qasc_sft": adapt_kor_qasc_sft
+    "kor_qasc_sft": adapt_kor_qasc_sft,
 })
-
