@@ -8,15 +8,20 @@ base_dir: "/content/drive/MyDrive/llm_data"
 sources:
   - name: numina_math_cot_ko_sft
     max_samples: 1800
+  
   - name: kullm_v2_sft
     max_samples: 1200
+  
   - name: koalpaca_v11a_sft
     max_samples: 500
+  
   - name: klue_mrc_sft
     max_samples: 800
     cap_contains: "알 수 없습니다"
     cap_ratio: 0.10
+  
   - name: klue_nli_sft
     max_samples: 500
+  
   - name: kor_qasc_sft
     max_samples: 200

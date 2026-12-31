@@ -16,9 +16,6 @@ sources:
   - name: kmmlu_ecology_sft
     max_samples: 400
   
-  - name: korquad2_sft
-    max_samples: 600
-  
   - name: klue_mrc_sft
     file: "/content/drive/MyDrive/llm_data/gold/sft/20261230_klue_mrc_sft.parquet"
     max_samples: 400
