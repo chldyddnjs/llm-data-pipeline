@@ -107,15 +107,15 @@ datasets:
     sample_seed: 42
     adapter: "korquad2_sft"
     enabled: true
-
+  
   - name: kormedmcqa_doctor_sft
     target: sft
     repo_id: "sean0042/KorMedMCQA"
-    config: "doctor"
+    subset: "doctor"
     split: "train"
     adapter: "kormedmcqa_sft"
-    max_samples: 1500
-    max_chars: 3200
+    sample_n: 1500
+    sample_seed: 42
 
   - name: skunkworks_ko_sft
     target: sft
