@@ -117,9 +117,6 @@ def adapt_kor_qasc_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         "is_valid": True,
     }
 
-
-ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
-
 KLUE_NLI_LABELS = {
     0: "함의 (전제가 참이면 가설도 참입니다.)",
     1: "중립 (전제만으로 가설의 참·거짓을 단정할 수 없습니다.)",
@@ -232,9 +229,72 @@ def adapt_numina_ko_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
         "is_valid": True,
     }
 
+_KMMLU_NUM_TO_LETTER = {"1": "A", "2": "B", "3": "C", "4": "D"}
 
+
+def adapt_kmmlu_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    q = str(ex.get("question") or "").strip()
+    opts = {k: str(ex.get(k) or "").strip() for k in ("A", "B", "C", "D")}
+    raw_ans = str(ex.get("answer") or "").strip().upper()
+    ans = _KMMLU_NUM_TO_LETTER.get(raw_ans, raw_ans)
+
+    if not q or any(not v for v in opts.values()) or ans not in opts:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    option_lines = "\n".join(f"({k}) {v}" for k, v in opts.items())
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 선택지 중 가장 알맞은 정답 하나를 고르세요.",
+        },
+        {"role": "user", "content": f"{q}\n\n{option_lines}"},
+        {"role": "assistant", "content": f"정답: ({ans}) {opts[ans]}"},
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+def _strip_html(text: str) -> str:
+    return re.sub(r"<[^>]+>", " ", text).strip()
+
+
+def adapt_korquad2_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
+    ctx = _strip_html(str(ex.get("context") or ""))
+    q = str(ex.get("question") or "").strip()
+    raw_ans = ex.get("answer") or ex.get("answers") or ""
+    if isinstance(raw_ans, dict):
+        ans_text = str(raw_ans.get("text") or "").strip()
+        if not ans_text and isinstance(raw_ans.get("text"), list) and raw_ans["text"]:
+            ans_text = str(raw_ans["text"][0]).strip()
+    else:
+        ans_text = _strip_html(str(raw_ans))
+
+    if not ctx or not q or not ans_text:
+        return {"text": "", "messages": [], "is_valid": False}
+
+    messages = [
+        {
+            "role": "system",
+            "content": "주어진 문서에서 근거를 찾아 질문에 정확하고 간결하게 답하세요.",
+        },
+        {"role": "user", "content": f"문서:\n{ctx}\n\n질문: {q}"},
+        {"role": "assistant", "content": f"정답: {ans_text}"},
+    ]
+    return {
+        "text": _extract_text_from_messages(messages),
+        "messages": messages,
+        "is_valid": True,
+    }
+
+
+ADAPTERS["kmmlu_sft"] = adapt_kmmlu_sft
+ADAPTERS["korquad2_sft"] = adapt_korquad2_sft
 ADAPTERS["alpaca_sft"] = adapt_alpaca_sft
 ADAPTERS["numina_ko_sft"] = adapt_numina_ko_sft
 ADAPTERS["klue_nli_sft"] = adapt_klue_nli_sft
 ADAPTERS["klue_mrc_sft"] = adapt_klue_mrc_sft
+ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
 
