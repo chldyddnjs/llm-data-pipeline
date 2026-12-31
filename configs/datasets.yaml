@@ -78,3 +78,32 @@ datasets:
     sample_seed: 42
     adapter: "alpaca_sft"
     enabled: true
+
+  - name: kmmlu_law_sft
+    target: sft
+    repo_id: "HAERAE-HUB/KMMLU"
+    subset: "Law"
+    split: "train"
+    sample_n: 800
+    sample_seed: 42
+    adapter: "kmmlu_sft"
+    enabled: true
+
+  - name: kmmlu_ecology_sft
+    target: sft
+    repo_id: "HAERAE-HUB/KMMLU"
+    subset: "Ecology"
+    split: "train"
+    sample_n: 600
+    sample_seed: 42
+    adapter: "kmmlu_sft"
+    enabled: true
+
+  - name: korquad2_sft
+    target: sft
+    repo_id: "LGCNS/KorQuAD_2.0"
+    split: "train"
+    sample_n: 1200
+    sample_seed: 42
+    adapter: "korquad2_sft"
+    enabled: true

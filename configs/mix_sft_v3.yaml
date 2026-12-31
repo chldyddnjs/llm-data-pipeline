@@ -10,8 +10,11 @@ sources:
     file: "/content/drive/MyDrive/llm_data/gold/sft/20261230_numina_math_cot_ko_sft.parquet"
     max_samples: 1200
   
-  - name: kmmlu_sft
-    max_samples: 1000
+  - name: kmmlu_law_sft
+    max_samples: 600
+
+  - name: kmmlu_ecology_sft
+    max_samples: 400
   
   - name: korquad2_sft
     max_samples: 600
