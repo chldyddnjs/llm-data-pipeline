@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import Any, Callable, Dict
+import re
 
 def _extract_text_from_messages(messages: list[dict[str, Any]]) -> str:
     return "\n".join(
@@ -52,9 +53,6 @@ def get_adapter(name: str):
     if name not in ADAPTERS:
         raise ValueError(f"Unknown adapter '{name}'. Available: {', '.join(sorted(ADAPTERS))}")
     return ADAPTERS[name]
-
-import re
-
 
 def _norm_choice(text: str) -> str:
     """중복 보기 검출용 정규화 (공백·구두점·대소문자 무시)."""
@@ -290,11 +288,130 @@ def adapt_korquad2_sft(ex: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-ADAPTERS["kmmlu_sft"] = adapt_kmmlu_sft
-ADAPTERS["korquad2_sft"] = adapt_korquad2_sft
-ADAPTERS["alpaca_sft"] = adapt_alpaca_sft
-ADAPTERS["numina_ko_sft"] = adapt_numina_ko_sft
-ADAPTERS["klue_nli_sft"] = adapt_klue_nli_sft
-ADAPTERS["klue_mrc_sft"] = adapt_klue_mrc_sft
-ADAPTERS["kor_qasc_sft"] = adapt_kor_qasc_sft
+_THINK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
+_KO_TAG_RE = re.compile(r"</?(?:생각하기|사고|reflection|output)>", flags=re.IGNORECASE)
+
+def _clean_text(s) -> str:
+    return str(s or "").strip()
+
+def _to_messages(msgs, strip_think: bool = False):
+    if not isinstance(msgs, list):
+        return None
+    out = []
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or m.get("from")
+        content = _clean_text(m.get("content") if "content" in m else m.get("value"))
+        if role == "human":
+            role = "user"
+        elif role == "gpt":
+            role = "assistant"
+        if role not in ("system", "user", "assistant") or not content:
+            continue
+        if role == "assistant" and strip_think:
+            content = _THINK_RE.sub("", content).strip()
+            if not content:
+                return None
+        out.append({"role": role, "content": content})
+    roles = {m["role"] for m in out}
+    if "user" not in roles or "assistant" not in roles:
+        return None
+    return out
+
+def adapt_kormedmcqa_sft(row: dict):
+    idx_map = {"1": "A", "2": "B", "3": "C", "4": "D", "5": "E",
+               "A": "A", "B": "B", "C": "C", "D": "D", "E": "E"}
+    q = _clean_text(row.get("question"))
+    ans = idx_map.get(_clean_text(row.get("answer")))
+    if not q or not ans:
+        return None
+    opts = []
+    for k in ("A", "B", "C", "D", "E"):
+        v = _clean_text(row.get(k))
+        if v:
+            opts.append(f"{k}. {v}")
+    if len(opts) < 2:
+        return None
+    user = f"{q}\n\n" + "\n".join(opts) + "\n\n가장 적절한 선택지 알파벳 하나만(또는 풀이 후) 답하세요."
+    cot = _clean_text(row.get("cot"))
+    assistant = f"{cot}\n\n정답: {ans}" if cot else f"정답: {ans}"
+    return {"messages": [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]}
+
+def adapt_skunkworks_ko_sft(row: dict):
+    q = re.sub(r"\s*없음\s*$", "", _clean_text(row.get("instruction"))).strip()
+    out = _clean_text(row.get("output"))
+    reasoning = _clean_text(row.get("reasoning"))
+    if not q:
+        return None
+    ans = out if out else reasoning
+    if not ans:
+        return None
+    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": ans}]}
+
+def adapt_glaive_reflection_ko_sft(row: dict):
+    q = _clean_text(row.get("prompt"))
+    r = _KO_TAG_RE.sub("", _clean_text(row.get("response"))).strip()
+    if not q or not r:
+        return None
+    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": r}]}
+
+def adapt_no_robots_ko_sft(row: dict):
+    msgs = _to_messages(row.get("messages_ko"))
+    return {"messages": msgs} if msgs else None
+
+def adapt_magpie_ko_sft(row: dict):
+    msgs = _to_messages(row.get("conversations"))
+    return {"messages": msgs} if msgs else None
+
+def adapt_ko_limo_sft(row: dict):
+    q = _clean_text(row.get("question"))
+    sol = _clean_text(row.get("solution"))
+    ans = _clean_text(row.get("answer"))
+    if not q or not sol:
+        return None
+    if ans and ans not in sol[-60:]:
+        sol = f"{sol}\n\n정답: {ans}"
+    return {"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": sol}]}
+
+def adapt_rosetta_if_sft(row: dict):
+    msgs = _to_messages(row.get("messages"), strip_think=True)
+    return {"messages": msgs} if msgs else None
+
+def adapt_rosetta_math_nothink_sft(row: dict):
+    # train_qlora.py가 enable_thinking=False이므로 <think> 블록 제거
+    msgs = _to_messages(row.get("messages"), strip_think=True)
+    return {"messages": msgs} if msgs else None
+
+def adapt_kopen_hermes_sft(row: dict):
+    sys_msg = _clean_text(row.get("input"))
+    q = _clean_text(row.get("instruction"))
+    a = _clean_text(row.get("output"))
+    if not q or not a:
+        return None
+    msgs = []
+    if sys_msg:
+        msgs.append({"role": "system", "content": sys_msg})
+    msgs.append({"role": "user", "content": q})
+    msgs.append({"role": "assistant", "content": a})
+    return {"messages": msgs}
+
+ADAPTERS.update({
+    "kormedmcqa_sft": adapt_kormedmcqa_sft,
+    "skunkworks_ko_sft": adapt_skunkworks_ko_sft,
+    "glaive_reflection_ko_sft": adapt_glaive_reflection_ko_sft,
+    "no_robots_ko_sft": adapt_no_robots_ko_sft,
+    "magpie_ko_sft": adapt_magpie_ko_sft,
+    "ko_limo_sft": adapt_ko_limo_sft,
+    "rosetta_if_sft": adapt_rosetta_if_sft,
+    "rosetta_math_nothink_sft": adapt_rosetta_math_nothink_sft,
+    "kopen_hermes_sft": adapt_kopen_hermes_sft,
+    "kmmlu_sft": adapt_kmmlu_sft,
+    "korquad2_sft": adapt_korquad2_sft,
+    "alpaca_sft": adapt_alpaca_sft,
+    "numina_ko_sft": adapt_numina_ko_sft,
+    "klue_nli_sft": adapt_klue_nli_sft,
+    "klue_mrc_sft": adapt_klue_mrc_sft,
+    "kor_qasc_sft": adapt_kor_qasc_sft
+})
 

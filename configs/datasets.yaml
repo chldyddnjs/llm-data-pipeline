@@ -107,3 +107,76 @@ datasets:
     sample_seed: 42
     adapter: "korquad2_sft"
     enabled: true
+
+  - name: kormedmcqa_doctor_sft
+    target: sft
+    repo_id: "sean0042/KorMedMCQA"
+    config: "doctor"
+    split: "train"
+    adapter: "kormedmcqa_sft"
+    max_samples: 1500
+    max_chars: 3200
+
+  - name: skunkworks_ko_sft
+    target: sft
+    repo_id: "youjunhyeok/SkunkworksAI-reasoning-0.01-ko"
+    split: "train"
+    adapter: "skunkworks_ko_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: glaive_reflection_ko_sft
+    target: sft
+    repo_id: "youjunhyeok/glaiveai-reflection-v1-ko"
+    split: "train"
+    adapter: "glaive_reflection_ko_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: no_robots_ko_sft
+    target: sft
+    repo_id: "youjunhyeok/no_robots_ko"
+    split: "train"
+    adapter: "no_robots_ko_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: magpie_ko_sft
+    target: sft
+    repo_id: "youjunhyeok/Magpie-Pro-300K-Filtered-ko"
+    split: "train"
+    adapter: "magpie_ko_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: ko_limo_sft
+    target: sft
+    repo_id: "junnei/ko-limo"
+    split: "train"
+    adapter: "ko_limo_sft"
+    max_samples: 817
+    max_chars: 3200
+
+  - name: rosetta_if_sft
+    target: sft
+    repo_id: "PoSTMEDIA/rosetta-ko-instruction-following-synth-sft"
+    split: "train"
+    adapter: "rosetta_if_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: rosetta_math_nothink_sft
+    target: sft
+    repo_id: "PoSTMEDIA/rosetta-ko-math-synth-sft-think"
+    split: "train"
+    adapter: "rosetta_math_nothink_sft"
+    max_samples: 2000
+    max_chars: 3200
+
+  - name: kopen_hermes_sft
+    target: sft
+    repo_id: "MarkrAI/KOpen-HQ-Hermes-2.5-60K"
+    split: "train"
+    adapter: "kopen_hermes_sft"
+    max_samples: 2000
+    max_chars: 3200
